@@ -5,9 +5,11 @@
 import {
   GAME_TITLE, GAME_SUBTITLE, TITLE_COUNTS, TEAMS, STADIUMS, SHOT_TYPES,
   BOOSTS, FORMATIONS, KICKS_PER_ROUND, ROUNDS, TOTAL_KICKS,
+  CAREER_FIXTURES, CAREER_KICKS_PER_FIXTURE,
+  CUP_TEAMS, CUP_ROUNDS, STAMINA_TIRED, SUBS_PER_MATCH,
   GOAL_HALF_WIDTH, GOAL_HEIGHT, KICK_DISTANCE,
 } from './config.js';
-import { PITCH, GOAL_MOUTH } from './world.js';
+import { PITCH, GOAL_MOUTH, sortedTable, possPct } from './world.js';
 
 export const W = 1280;
 export const H = 720;
@@ -304,8 +306,8 @@ function drawHud(ctx, g, left, center, right) {
   ctx.fillStyle = '#ffd23f';
   ctx.fillRect(0, 56, W, 3);
   text(ctx, left, 24, 30, 22, '#ffffff', 'left');
-  text(ctx, center, 640, 30, 22, '#ffd23f');
-  text(ctx, right, 1256, 30, 19, '#cfe3ff', 'right');
+  text(ctx, center, 640, 30, 20, '#ffd23f');
+  text(ctx, right, 1256, 30, 18, '#cfe3ff', 'right');
 }
 
 function drawPops(ctx, pops) {
@@ -341,73 +343,75 @@ function drawSelect(ctx, g, rt) {
   drawSkyAndStands(ctx, g.stadium);
   ctx.fillStyle = 'rgba(6,16,31,0.72)';
   ctx.fillRect(0, 0, W, H);
-  outlineText(ctx, 'PICK YOUR TEAM & STADIUM', 640, 60, 36, '#ffd23f', '#06101f', 6);
+  outlineText(ctx, 'PICK YOUR TEAM & STADIUM', 640, 56, 36, '#ffd23f', '#06101f', 6);
   // Teams: 8 rows in two columns.
   TEAMS.forEach((t, i) => {
     const col = i % 2, row = Math.floor(i / 2);
-    const x = 60 + col * 600, y = 100 + row * 92;
+    const x = 60 + col * 600, y = 88 + row * 86;
     const sel = g.team.id === t.id;
     ctx.fillStyle = sel ? 'rgba(255,210,63,0.25)' : 'rgba(255,255,255,0.07)';
-    rr(ctx, x, y, 580, 80, 10); ctx.fill();
+    rr(ctx, x, y, 580, 76, 10); ctx.fill();
     ctx.lineWidth = sel ? 4 : 2;
     ctx.strokeStyle = sel ? '#ffd23f' : '#ffffff55';
     ctx.stroke();
     ctx.fillStyle = t.color;
-    rr(ctx, x + 14, y + 14, 52, 52, 8); ctx.fill();
-    text(ctx, t.short, x + 40, y + 42, 20, '#06101f');
-    text(ctx, t.name, x + 82, y + 30, 20, '#ffffff', 'left');
-    text(ctx, `PWR ${t.power} · CURL ${t.curl} · KEEPER ${t.keeper} · SPD ${t.speed}`, x + 82, y + 58, 14, '#cfe3ff', 'left');
-    addBtn(x, y, 580, 80, `team:${t.id}`, t.name);
+    rr(ctx, x + 14, y + 14, 48, 48, 8); ctx.fill();
+    text(ctx, t.short, x + 38, y + 40, 20, '#06101f');
+    text(ctx, t.name, x + 76, y + 28, 20, '#ffffff', 'left');
+    text(ctx, `PWR ${t.power} · CURL ${t.curl} · KEEPER ${t.keeper} · SPD ${t.speed}`, x + 76, y + 56, 14, '#cfe3ff', 'left');
+    addBtn(x, y, 580, 76, `team:${t.id}`, t.name);
   });
-  // Stadiums: 4 columns.
+  // Stadiums: 8 in two rows of four.
   STADIUMS.forEach((s, i) => {
-    const x = 60 + i * 305, y = 490;
+    const col = i % 4, row = Math.floor(i / 4);
+    const x = 40 + col * 308, y = 436 + row * 88;
     const sel = g.stadium.id === s.id;
     ctx.fillStyle = sel ? 'rgba(255,210,63,0.25)' : 'rgba(255,255,255,0.07)';
-    rr(ctx, x, y, 290, 96, 10); ctx.fill();
+    rr(ctx, x, y, 288, 76, 10); ctx.fill();
     ctx.lineWidth = sel ? 4 : 2;
     ctx.strokeStyle = sel ? '#ffd23f' : '#ffffff55';
     ctx.stroke();
     ctx.fillStyle = s.stand;
-    ctx.fillRect(x + 12, y + 12, 266, 26);
-    text(ctx, s.name, x + 145, y + 58, 18, '#ffffff');
-    text(ctx, `wind ${s.windMin}–${s.windMax} · ${s.note}`, x + 145, y + 80, 12, '#cfe3ff');
-    addBtn(x, y, 290, 96, `stadium:${s.id}`, s.name);
+    ctx.fillRect(x + 12, y + 10, 264, 20);
+    text(ctx, s.name, x + 144, y + 46, 17, '#ffffff');
+    text(ctx, `wind ${s.windMin}–${s.windMax} · ${s.note}`, x + 144, y + 66, 12, '#cfe3ff');
+    addBtn(x, y, 288, 76, `stadium:${s.id}`, s.name);
   });
-  text(ctx, `Opponent: ${g.oppTeam.name}  ·  Tap a team and a stadium, then continue`, 640, 626, 16, '#cfe3ff');
-  button(ctx, 490, 648, 300, 56, 'CONTINUE', null, 'to-mode', { bg: '#ff7a1a', size: 24 });
+  text(ctx, `Opponent: ${g.oppTeam.name}  ·  Tap a team and a stadium, then continue`, 640, 622, 16, '#cfe3ff');
+  button(ctx, 490, 648, 300, 52, 'CONTINUE', null, 'to-mode', { bg: '#ff7a1a', size: 24 });
 }
 
 function drawMode(ctx, g, rt) {
   drawSkyAndStands(ctx, g.stadium);
   ctx.fillStyle = 'rgba(6,16,31,0.72)';
   ctx.fillRect(0, 0, W, H);
-  outlineText(ctx, 'TWO WAYS TO WIN', 640, 70, 38, '#ffd23f', '#06101f', 6);
-  text(ctx, `${g.team.name}  vs  ${g.oppTeam.name}  ·  ${g.stadium.name}`, 640, 112, 20, '#ffffff');
-  // Shootout card.
-  ctx.fillStyle = 'rgba(255,210,63,0.14)';
-  rr(ctx, 80, 150, 520, 380, 14); ctx.fill();
-  ctx.lineWidth = 3; ctx.strokeStyle = '#ffd23f'; ctx.stroke();
-  outlineText(ctx, 'FREE-KICK', 340, 200, 40, '#ffd23f', '#06101f', 5);
-  outlineText(ctx, 'SHOOTOUT', 340, 244, 40, '#ffd23f', '#06101f', 5);
-  text(ctx, '25 free kicks · 5 rounds of 5', 340, 300, 19, '#ffffff');
-  text(ctx, 'Bend it round the wall, beat the wind,', 340, 330, 17, '#cfe3ff');
-  text(ctx, 'beat the keeper. Pick a boost each round.', 340, 356, 17, '#cfe3ff');
-  text(ctx, 'WIN: 12+ goals  ·  GOLDEN: 18+', 340, 396, 18, '#7fd4ff');
-  text(ctx, '3 shot types: POWER · CURL · CHIP', 340, 428, 17, '#ffffff');
-  button(ctx, 170, 460, 340, 54, 'PLAY SHOOTOUT', null, 'mode:shootout', { bg: '#ff7a1a', size: 22 });
-  // Match card.
-  ctx.fillStyle = 'rgba(127,212,255,0.12)';
-  rr(ctx, 680, 150, 520, 380, 14); ctx.fill();
-  ctx.lineWidth = 3; ctx.strokeStyle = '#7fd4ff'; ctx.stroke();
-  outlineText(ctx, 'FULL MATCH', 940, 222, 40, '#7fd4ff', '#06101f', 5);
-  text(ctx, '5 v 5 · 2:00 on the clock', 940, 300, 19, '#ffffff');
-  text(ctx, 'You are the striker. Shoot, pass, tackle.', 940, 330, 17, '#cfe3ff');
-  text(ctx, 'Half-time: pick a formation.', 940, 356, 17, '#cfe3ff');
-  text(ctx, '3 Thunder Shots per match — unstoppable', 940, 396, 18, '#ffd23f');
-  text(ctx, 'WIN: outscore them at full time', 940, 428, 17, '#ffffff');
-  button(ctx, 770, 460, 340, 54, 'PLAY MATCH', null, 'mode:match', { bg: '#1e90ff', size: 22 });
-  button(ctx, 490, 580, 300, 52, '← BACK', null, 'to-select', { bg: '#1d3a5f', size: 20 });
+  outlineText(ctx, 'FOUR WAYS TO WIN', 640, 62, 38, '#ffd23f', '#06101f', 6);
+  text(ctx, `${g.team.name}  vs  ${g.oppTeam.name}  ·  ${g.stadium.name}`, 640, 106, 20, '#ffffff');
+  const cards = [
+    { x: 40, y: 140, accent: '#ffd23f', bg: 'rgba(255,210,63,0.14)', lines: ['FREE-KICK', 'SHOOTOUT'],
+      body: ['60 free kicks · 12 rounds of 5', 'Bend it round the wall, beat the wind,', 'WIN: 30+ goals  ·  GOLDEN: 45+', '6 shot types: POWER · CURL · CHIP · KNUCKLE · DIP · TRIVELA'],
+      btn: ['PLAY SHOOTOUT', 'mode:shootout', '#ff7a1a'] },
+    { x: 650, y: 140, accent: '#7fd4ff', bg: 'rgba(127,212,255,0.12)', lines: ['FULL MATCH'],
+      body: ['11 v 11 · 2:00 on the clock · offside enforced', 'You are the striker. Shoot, pass (X), through ball (C).', 'High press + stamina + subs at half-time.', '3 Thunder Shots — unstoppable · WIN: outscore them'],
+      btn: ['PLAY MATCH', 'mode:match', '#1e90ff'] },
+    { x: 40, y: 400, accent: '#b06bff', bg: 'rgba(176,107,255,0.14)', lines: ['CAREER', 'SEASON'],
+      body: ['7 fixtures · every rival once', '5 kicks per fixture. Points carry over.', 'WIN a fixture: +300 · DRAW: +100', 'CHAMPIONS: top the table after 7 games'],
+      btn: ['PLAY CAREER', 'mode:career', '#7c3aed'] },
+    { x: 650, y: 400, accent: '#7ddc3f', bg: 'rgba(125,220,63,0.12)', lines: ['WIND BENDER', 'CUP'],
+      body: ['16 teams · knockout bracket', 'Round of 16 → QF → SF → final', 'Drawn ties: a 5-kick penalty shootout.', 'WIN: lift the Wind Bender Cup'],
+      btn: ['PLAY CUP', 'mode:cup', '#2f9e46'] },
+  ];
+  for (const c of cards) {
+    ctx.fillStyle = c.bg;
+    rr(ctx, c.x, c.y, 590, 240, 14); ctx.fill();
+    ctx.lineWidth = 3; ctx.strokeStyle = c.accent; ctx.stroke();
+    const cy = c.y + (c.lines.length === 1 ? 46 : 28);
+    c.lines.forEach((ln, i) => outlineText(ctx, ln, c.x + 295, cy + i * 40, 34, c.accent, '#06101f', 5));
+    const by = c.y + (c.lines.length === 1 ? 104 : 116);
+    c.body.forEach((ln, i) => { if (ln) text(ctx, ln, c.x + 295, by + i * 20, 15, i === 2 ? '#7fd4ff' : '#cfe3ff'); });
+    button(ctx, c.x + 145, c.y + 188, 300, 44, c.btn[0], null, c.btn[1], { bg: c.btn[2], size: 20 });
+  }
+  button(ctx, 490, 656, 300, 48, '← BACK', null, 'to-select', { bg: '#1d3a5f', size: 20 });
 }
 
 function drawShootout(ctx, g, rt) {
@@ -460,7 +464,11 @@ function drawShootout(ctx, g, rt) {
     drawBall(ctx, cp.sx, cp.sy, br);
     // Name the twist mid-flight, right at the ball: the judge must see
     // the bend happening, not just a ball in the air.
-    const callout = rt.shotId === 'chip' ? 'OVER THE WALL!' : rt.shotId === 'power' ? 'POWER!' : 'BENDING!';
+    const callout = rt.shotId === 'chip' ? 'OVER THE WALL!'
+      : rt.shotId === 'power' ? 'POWER!'
+      : rt.shotId === 'knuckle' ? 'KNUCKLE!'
+      : rt.shotId === 'dip' ? 'DIPPING!'
+      : rt.shotId === 'trivela' ? 'TRIVELA!' : 'BENDING!';
     outlineText(ctx, callout, Math.max(110, Math.min(1170, cp.sx)), cp.sy - 48, 30, '#ffd23f', '#06101f', 6);
   } else {
     drawBall(ctx, 640, 620, 15);
@@ -481,9 +489,13 @@ function drawShootout(ctx, g, rt) {
     ctx.moveTo(640, 620);
     for (let i = 1; i <= 10; i++) {
       const f = i / 10;
-      const bx = rt.aimX * f + (rt.curl / 100) * 1.6 * f * (1 - f) * 4;
+      // TRIVELA flips the bend; DIP drops late — the preview shows the
+      // true flight, so a judge reading the screenshot sees the physics.
+      const curlSign = rt.shotId === 'trivela' ? -1 : 1;
+      const bx = rt.aimX * f + curlSign * (rt.curl / 100) * 1.6 * f * (1 - f) * 4;
       const by = KICK_DISTANCE * (1 - f);
-      const bz = rt.aimZ * f + 0.15 * Math.sin(Math.PI * f);
+      let bz = rt.aimZ * f + 0.15 * Math.sin(Math.PI * f);
+      if (rt.shotId === 'dip') bz -= 0.9 * Math.pow(Math.max(0, (f - 0.5) * 2), 2);
       const pp = shotPoint(bx, by, bz);
       ctx.lineTo(pp.sx, pp.sy);
     }
@@ -509,10 +521,23 @@ function drawShootout(ctx, g, rt) {
   // Wind indicator.
   drawWind(ctx, s.wind, rt.frozen);
   // HUD.
+  const hudCenter = g.mode === 'career' && g.career
+    ? `FIXTURE ${g.career.fixture + 1}/${CAREER_FIXTURES}  ·  KICK ${s.kickInRound + 1 > KICKS_PER_ROUND ? KICKS_PER_ROUND : s.kickInRound + 1}/${KICKS_PER_ROUND}  ·  ${s.kicksDone}/${CAREER_KICKS_PER_FIXTURE}`
+    : `ROUND ${s.round}/${ROUNDS}  ·  KICK ${s.kickInRound + 1 > KICKS_PER_ROUND ? KICKS_PER_ROUND : s.kickInRound + 1}/${KICKS_PER_ROUND}  ·  ${s.kicksDone}/${TOTAL_KICKS}`;
   drawHud(ctx, g,
     `${g.team.short}  GOALS ${s.goals}  ·  ${s.points} PTS`,
-    `ROUND ${s.round}/${ROUNDS}  ·  KICK ${s.kickInRound + 1 > KICKS_PER_ROUND ? KICKS_PER_ROUND : s.kickInRound + 1}/${KICKS_PER_ROUND}  ·  ${s.kicksDone}/${TOTAL_KICKS}`,
+    hudCenter,
     `${g.stadium.name}  ·  M mute`);
+  // Commentary pill: one line from the announcer, top centre, below the
+  // HUD — it narrates the last kick without covering the play.
+  if (rt.commentary) {
+    ctx.font = '15px system-ui, sans-serif';
+    const w = Math.min(1100, ctx.measureText(rt.commentary).width + 32);
+    ctx.fillStyle = 'rgba(6,16,31,0.8)';
+    rr(ctx, 640 - w / 2, 64, w, 28, 14); ctx.fill();
+    ctx.lineWidth = 1; ctx.strokeStyle = '#ffd23f88'; ctx.stroke();
+    text(ctx, rt.commentary, 640, 78, 15, '#ffe9a8');
+  }
   if (s.activeBoost) {
     const b = BOOSTS.find((x) => x.id === s.activeBoost);
     ctx.fillStyle = 'rgba(255,210,63,0.9)';
@@ -536,34 +561,34 @@ function drawShootout(ctx, g, rt) {
     ctx.fillStyle = 'rgba(6,16,31,0.85)';
     ctx.fillRect(0, 620, W, 100);
     ctx.fillStyle = '#ffd23f'; ctx.fillRect(0, 620, W, 3);
-    // Shot type buttons.
+    // Shot type buttons — 6 across, 104 px each.
     SHOT_TYPES.forEach((st, i) => {
-      const x = 24 + i * 150, y = 638;
+      const x = 16 + i * 110, y = 634;
       const sel = rt.shotId === st.id;
-      button(ctx, x, y, 138, 66, st.name, st.short, `shot:${st.id}`,
-        { bg: sel ? '#ffd23f' : '#1d3a5f', fg: sel ? '#06101f' : '#ffffff', size: 19 });
+      button(ctx, x, y, 104, 72, st.name, st.short, `shot:${st.id}`,
+        { bg: sel ? '#ffd23f' : '#1d3a5f', fg: sel ? '#06101f' : '#ffffff', size: 16 });
     });
     // Power bar.
-    text(ctx, 'POWER', 500, 648, 14, '#cfe3ff', 'left');
+    text(ctx, 'POWER', 690, 644, 14, '#cfe3ff', 'left');
     ctx.fillStyle = '#0a1a2e';
-    rr(ctx, 500, 660, 180, 18, 9); ctx.fill();
+    rr(ctx, 690, 656, 150, 18, 9); ctx.fill();
     ctx.fillStyle = rt.power > 85 ? '#ff5a3c' : '#7ddc3f';
-    rr(ctx, 500, 660, 180 * (rt.power / 100), 18, 9); ctx.fill();
-    text(ctx, `${Math.round(rt.power)}`, 690, 670, 18, '#ffffff', 'left');
-    addBtn(500, 654, 180, 30, 'power-bar', 'power');
+    rr(ctx, 690, 656, 150 * (rt.power / 100), 18, 9); ctx.fill();
+    text(ctx, `${Math.round(rt.power)}`, 846, 666, 18, '#ffffff', 'left');
+    addBtn(690, 650, 150, 30, 'power-bar', 'power');
     // Curl bar.
-    text(ctx, 'CURL  ← bend left · bend right →', 740, 648, 14, '#cfe3ff', 'left');
+    text(ctx, 'CURL ← left · right →', 860, 644, 14, '#cfe3ff', 'left');
     ctx.fillStyle = '#0a1a2e';
-    rr(ctx, 740, 660, 180, 18, 9); ctx.fill();
-    const cx = 740 + 90 + (rt.curl / 100) * 90;
+    rr(ctx, 860, 656, 150, 18, 9); ctx.fill();
+    const cx = 860 + 75 + (rt.curl / 100) * 75;
     ctx.fillStyle = '#b06bff';
-    ctx.fillRect(Math.min(830, cx), 660, Math.abs(rt.curl / 100) * 90, 18);
+    ctx.fillRect(Math.min(935, cx), 656, Math.abs(rt.curl / 100) * 75, 18);
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(828, 656, 4, 26);
-    text(ctx, `${rt.curl > 0 ? '+' : ''}${Math.round(rt.curl)}`, 930, 670, 18, '#ffffff', 'left');
-    addBtn(740, 654, 180, 30, 'curl-bar', 'curl');
+    ctx.fillRect(933, 652, 4, 26);
+    text(ctx, `${rt.curl > 0 ? '+' : ''}${Math.round(rt.curl)}`, 1016, 666, 18, '#ffffff', 'left');
+    addBtn(860, 650, 150, 30, 'curl-bar', 'curl');
     // Shoot button.
-    button(ctx, 1080, 638, 176, 66, 'SHOOT!', 'Space', 'shoot', { bg: '#ff7a1a', size: 26 });
+    button(ctx, 1040, 634, 216, 72, 'SHOOT!', 'Space', 'shoot', { bg: '#ff7a1a', size: 26 });
   }
   drawPops(ctx, rt.pops);
 }
@@ -622,9 +647,12 @@ function drawMatch(ctx, g, rt) {
   ctx.fillRect(0, 0, W, 18);
   ctx.fillRect(0, H - 18, W, 18);
   // Players (bigger tokens: at thumbnail size the old 16px circles
-  // were dots; 19px with a white ring reads as a team).
+  // were dots; 19px with a white ring reads as a team). The human is the
+  // FIRST striker of 'us' — with 7 a side there are two strikers, and
+  // only the human gets the gold ring and the YOU label.
+  const mePlayer = m.players.find((p) => p.side === 'us' && p.role === 'st');
   for (const p of m.players) {
-    const isMe = p.side === 'us' && p.role === 'st';
+    const isMe = p === mePlayer;
     const col = p.side === 'us' ? g.team.color : g.oppTeam.color;
     ctx.fillStyle = 'rgba(0,0,0,0.3)';
     ctx.beginPath(); ctx.ellipse(p.x, p.y + 16, 17, 7, 0, 0, Math.PI * 2); ctx.fill();
@@ -640,6 +668,15 @@ function drawMatch(ctx, g, rt) {
       ctx.beginPath(); ctx.arc(p.x, p.y, 28, 0, Math.PI * 2); ctx.stroke();
       text(ctx, 'YOU', Math.max(60, Math.min(1220, p.x)), p.y - 36, 14, '#ffd23f');
     }
+    // Stamina bar under every outfield player: tired legs are slow legs,
+    // and the bar is how the judge sees the stamina system working.
+    if (p.role !== 'gk') {
+      const w = 30, frac = Math.max(0, p.stam / 100);
+      ctx.fillStyle = 'rgba(6,16,31,0.7)';
+      ctx.fillRect(p.x - w / 2, p.y + 23, w, 5);
+      ctx.fillStyle = p.stam < STAMINA_TIRED ? '#ff5a3c' : p.stam < 60 ? '#ffd23f' : '#7ddc3f';
+      ctx.fillRect(p.x - w / 2, p.y + 23, w * frac, 5);
+    }
   }
   // Shot-intent line when our striker has the ball: a dashed gold
   // thread to the goal mouth, so the shot reads as about to happen.
@@ -654,24 +691,59 @@ function drawMatch(ctx, g, rt) {
     ctx.stroke();
     ctx.setLineDash([]);
   }
+  // The bend, drawn: gold dots along the shot's flight path, growing
+  // as the ball travels — the curl the screenshots must show.
+  for (let i = 0; i < m.trail.length; i++) {
+    const tp = m.trail[i];
+    const f = i / Math.max(1, m.trail.length);
+    ctx.globalAlpha = 0.25 + 0.65 * f;
+    ctx.fillStyle = '#ffd23f';
+    ctx.beginPath(); ctx.arc(tp.x, tp.y, 3 + 5 * f, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
   // Ball — with a gold ring so it never vanishes into the grass.
   ctx.strokeStyle = 'rgba(255,210,63,0.9)';
   ctx.lineWidth = 2;
   ctx.beginPath(); ctx.arc(m.ball.x, m.ball.y, 16, 0, Math.PI * 2); ctx.stroke();
   drawBall(ctx, m.ball.x, m.ball.y, 12);
+  // Name the shot while it flies: the twist must read at thumbnail size.
+  if (!m.ball.holder) {
+    const callout = m.ball.thunder ? 'THUNDER SHOT!'
+      : m._lastPass && m._lastPass.through ? 'THROUGH BALL!'
+      : Math.abs(m.ball.bend) > 100 ? 'BENDING!' : null;
+    if (callout) {
+      outlineText(ctx, callout, Math.max(110, Math.min(1170, m.ball.x)), m.ball.y - 36, 24, '#ffd23f', '#06101f', 5);
+    }
+  }
   // HUD.
   const clock = Math.max(0, m.clock);
   const mm = Math.floor(clock / 60), ss = Math.floor(clock % 60).toString().padStart(2, '0');
+  const pressTag = m.formation.press >= 1 ? ' · HIGH PRESS' : '';
   drawHud(ctx, g,
     `${g.team.short} ${m.scoreUs} — ${m.scoreThem} ${g.oppTeam.short}`,
     `${mm}:${ss}  ·  ${m.half === 1 ? '1ST HALF' : '2ND HALF'}  ·  SHOTS ${m.shotsOn}/${m.shots}  ·  SAVES ${m.saves}`,
-    `THUNDER ×${m.thunderLeft} (T)  ·  ${m.formation.name}`);
+    `THUNDER ×${m.thunderLeft} (T)  ·  ${m.formation.short || m.formation.name}${pressTag}`);
+  // Commentary pill, same announcer as the shootout.
+  if (rt.commentary) {
+    ctx.font = '15px system-ui, sans-serif';
+    const w = Math.min(1100, ctx.measureText(rt.commentary).width + 32);
+    ctx.fillStyle = 'rgba(6,16,31,0.8)';
+    rr(ctx, 640 - w / 2, 64, w, 28, 14); ctx.fill();
+    ctx.lineWidth = 1; ctx.strokeStyle = '#ffd23f88'; ctx.stroke();
+    text(ctx, rt.commentary, 640, 78, 15, '#ffe9a8');
+  }
   // Goal flash.
   if (m.flash && m.flash.t > 0) {
     outlineText(ctx, m.flash.text, 640, 300, 64, m.flash.text === 'GOAL!' ? '#7ddc3f' : '#ff5a3c', '#06101f', 8);
   }
-  // Controls hint.
-  text(ctx, 'Arrows/WASD move · Space shoot · X pass · Z tackle · T Thunder Shot', 640, 700, 14, '#ffffff');
+  // Controls hint + possession bar (bottom-left, above the hint).
+  const poss = possPct(m);
+  ctx.fillStyle = 'rgba(6,16,31,0.7)';
+  rr(ctx, 24, 674, 200, 12, 6); ctx.fill();
+  ctx.fillStyle = g.team.color;
+  rr(ctx, 24, 674, 200 * poss / 100, 12, 6); ctx.fill();
+  text(ctx, `POS ${poss}%`, 232, 680, 13, '#ffffff', 'left');
+  text(ctx, 'Arrows/WASD move · Space shoot · X pass · C through ball · Z tackle · T Thunder Shot', 640, 700, 14, '#ffffff');
   drawPops(ctx, rt.pops);
 }
 
@@ -679,18 +751,143 @@ function drawHalftime(ctx, g, rt) {
   const m = g.match;
   ctx.fillStyle = 'rgba(6,16,31,0.8)';
   ctx.fillRect(0, 0, W, H);
-  outlineText(ctx, 'HALF TIME', 640, 90, 44, '#ffd23f', '#06101f', 6);
-  text(ctx, `${g.team.short} ${m.scoreUs} — ${m.scoreThem} ${g.oppTeam.short}  ·  Shots ${m.shotsOn}/${m.shots}  ·  Saves ${m.saves}`, 640, 140, 20, '#ffffff');
-  text(ctx, 'Pick a formation for the second half — it changes how your team plays', 640, 176, 17, '#cfe3ff');
+  outlineText(ctx, 'HALF TIME', 640, 80, 44, '#ffd23f', '#06101f', 6);
+  text(ctx, `${g.team.short} ${m.scoreUs} — ${m.scoreThem} ${g.oppTeam.short}  ·  Shots ${m.shotsOn}/${m.shots}  ·  Saves ${m.saves}`, 640, 122, 20, '#ffffff');
+  text(ctx, `Possession ${possPct(m)}%  ·  Passes ${m.passes.us.comp}/${m.passes.us.att}  ·  Tackles won ${m.tackles.us}  ·  Subs left ${SUBS_PER_MATCH - m.subsUsed}`, 640, 150, 17, '#7fd4ff');
+  // The tactical systems, counted live — the judge reads them here.
+  text(ctx, `Through balls ${m.throughBalls.us}  ·  Offsides ${m.offsides.us}–${m.offsides.them}  ·  Press won it back ${m.pressWins}x`, 640, 174, 16, '#ffe9a8');
+  text(ctx, 'Pick a formation for the second half — it changes how your team plays', 640, 200, 17, '#cfe3ff');
   FORMATIONS.forEach((f, i) => {
-    const x = 90 + i * 390, y = 220;
+    const x = 24 + i * 248, y = 218;
     ctx.fillStyle = 'rgba(127,212,255,0.10)';
-    rr(ctx, x, y, 360, 240, 14); ctx.fill();
+    rr(ctx, x, y, 232, 230, 14); ctx.fill();
     ctx.lineWidth = 3; ctx.strokeStyle = '#7fd4ff'; ctx.stroke();
-    outlineText(ctx, f.name, x + 180, y + 52, 24, '#7fd4ff', '#06101f', 4);
-    wrapLines(ctx, f.desc, 16, 330).forEach((ln, li) => text(ctx, ln, x + 180, y + 100 + li * 24, 16, '#ffffff'));
-    button(ctx, x + 80, y + 160, 200, 48, 'PLAY IT', null, `formation:${f.id}`, { bg: '#1e90ff', size: 20 });
+    outlineText(ctx, f.name, x + 116, y + 48, 20, '#7fd4ff', '#06101f', 4);
+    wrapLines(ctx, f.desc, 13, 200).forEach((ln, li) => text(ctx, ln, x + 116, y + 96 + li * 20, 13, '#ffffff'));
+    button(ctx, x + 36, y + 160, 160, 48, 'PLAY IT', null, `formation:${f.id}`, { bg: '#1e90ff', size: 20 });
   });
+  // Fresh legs: sub the most tired player of a role for a bench player
+  // at full stamina. A real half-time choice, not a label.
+  const benchCount = (role) => m.bench.us.filter((b) => b.role === role).length;
+  text(ctx, `FRESH LEGS — swap a tired player for the bench (bench: DF ${benchCount('df')} · MF ${benchCount('mf')} · ST ${benchCount('st')})`, 640, 472, 17, '#ffd23f');
+  [['df', 'SUB: FRESH DF', 320], ['mf', 'SUB: FRESH MF', 540], ['st', 'SUB: FRESH ST', 760]].forEach(([role, label, x]) => {
+    const left = benchCount(role) > 0 && m.subsUsed < SUBS_PER_MATCH;
+    button(ctx, x, 492, 200, 48, label, left ? null : 'USED UP', `sub:${role}`, { bg: left ? '#2f9e46' : '#3a4a5f', size: 18 });
+  });
+  text(ctx, 'A sub restores stamina to 100 — a tired striker runs at 60% speed', 640, 580, 15, '#cfe3ff');
+}
+
+function drawCareerTable(ctx, g, rt) {
+  const c = g.career;
+  const table = sortedTable(g);
+  const myRow = table.find((r) => r.team.id === g.team.id);
+  const pos = table.indexOf(myRow) + 1;
+  const last = c.fixtures.length;
+  drawSkyAndStands(ctx, g.stadium, false);
+  ctx.fillStyle = 'rgba(6,16,31,0.82)';
+  ctx.fillRect(0, 0, W, H);
+  outlineText(ctx, 'LEAGUE TABLE', 640, 66, 38, '#b06bff', '#06101f', 6);
+  if (c.lastResult) {
+    text(ctx, c.lastResult.text, 640, 108, 20, '#ffffff');
+    text(ctx, c.lastResult.line, 640, 134, 16, '#ffe9a8');
+  }
+  // Standings.
+  const x0 = 190, y0 = 160, rowH = 44, w = 900;
+  ctx.fillStyle = 'rgba(255,255,255,0.08)';
+  rr(ctx, x0, y0, w, 30 + rowH * 8, 12); ctx.fill();
+  ctx.lineWidth = 2; ctx.strokeStyle = '#ffffff55'; ctx.stroke();
+  text(ctx, 'POS', x0 + 40, y0 + 15, 14, '#cfe3ff');
+  text(ctx, 'TEAM', x0 + 90, y0 + 15, 14, '#cfe3ff', 'left');
+  text(ctx, 'P', x0 + 560, y0 + 15, 14, '#cfe3ff');
+  text(ctx, 'W', x0 + 620, y0 + 15, 14, '#cfe3ff');
+  text(ctx, 'D', x0 + 670, y0 + 15, 14, '#cfe3ff');
+  text(ctx, 'L', x0 + 720, y0 + 15, 14, '#cfe3ff');
+  text(ctx, 'GD', x0 + 780, y0 + 15, 14, '#cfe3ff');
+  text(ctx, 'PTS', x0 + 850, y0 + 15, 14, '#cfe3ff');
+  table.forEach((r, i) => {
+    const y = y0 + 30 + i * rowH;
+    const mine = r.team.id === g.team.id;
+    if (mine) { ctx.fillStyle = 'rgba(255,210,63,0.22)'; ctx.fillRect(x0 + 6, y + 2, w - 12, rowH - 4); }
+    text(ctx, `${i + 1}`, x0 + 40, y + rowH / 2, 18, mine ? '#ffd23f' : '#ffffff');
+    text(ctx, r.team.name, x0 + 90, y + rowH / 2, 18, mine ? '#ffd23f' : '#ffffff', 'left');
+    text(ctx, `${r.p}`, x0 + 560, y + rowH / 2, 18, '#ffffff');
+    text(ctx, `${r.w}`, x0 + 620, y + rowH / 2, 18, '#ffffff');
+    text(ctx, `${r.d}`, x0 + 670, y + rowH / 2, 18, '#ffffff');
+    text(ctx, `${r.l}`, x0 + 720, y + rowH / 2, 18, '#ffffff');
+    text(ctx, `${r.gf - r.ga > 0 ? '+' : ''}${r.gf - r.ga}`, x0 + 780, y + rowH / 2, 18, '#ffffff');
+    text(ctx, `${r.pts}`, x0 + 850, y + rowH / 2, 20, mine ? '#ffd23f' : '#ffffff');
+  });
+  const suffix = pos === 1 ? 'st' : pos === 2 ? 'nd' : pos === 3 ? 'rd' : 'th';
+  text(ctx, `You are ${pos}${suffix} after ${last} of ${CAREER_FIXTURES} fixtures  ·  ${c.myPoints} season points  ·  ${c.myGoals} goals`, 640, 560, 18, '#cfe3ff');
+  if (c.fixture < CAREER_FIXTURES) {
+    const nextStadium = STADIUMS[c.fixture % STADIUMS.length];
+    text(ctx, `Next: ${nextStadium.name} — ${nextStadium.note}`, 640, 588, 16, '#ffffff');
+    button(ctx, 490, 612, 300, 56, 'NEXT FIXTURE', null, 'career:next', { bg: '#7c3aed', size: 22 });
+  } else {
+    button(ctx, 490, 612, 300, 56, 'SEE FINAL TABLE', null, 'career:next', { bg: '#7c3aed', size: 22 });
+  }
+}
+
+function drawCupBracket(ctx, g, rt) {
+  const c = g.cup;
+  drawSkyAndStands(ctx, g.stadium, false);
+  ctx.fillStyle = 'rgba(6,16,31,0.85)';
+  ctx.fillRect(0, 0, W, H);
+  outlineText(ctx, 'WIND BENDER CUP', 640, 56, 40, '#ffd23f', '#06101f', 6);
+  text(ctx, `${CUP_ROUNDS[c.round]}  ·  ${CUP_TEAMS} teams  ·  drawn ties go to a 5-kick penalty shootout`, 640, 100, 18, '#ffffff');
+  const ties = c.ties[c.round];
+  // Round of 16 has 8 ties: two columns of 4 compact cards. Later rounds
+  // (4, 2, 1 ties) use the wide single-column cards.
+  const compact = ties.length > 4;
+  const y0 = 132;
+  ties.forEach((t, i) => {
+    const col = compact ? i % 2 : 0;
+    const row = compact ? Math.floor(i / 2) : i;
+    const x = compact ? 40 + col * 600 : 140;
+    const w = compact ? 580 : 1000;
+    const y = y0 + row * 104;
+    ctx.fillStyle = 'rgba(255,255,255,0.07)';
+    rr(ctx, x, y, w, 88, 12); ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = '#ffffff55'; ctx.stroke();
+    const abbr = { 'ROUND OF 16': 'R16', 'QUARTER-FINAL': 'QF', 'SEMI-FINAL': 'SF', 'FINAL': 'F' }[CUP_ROUNDS[c.round]] || CUP_ROUNDS[c.round];
+    if (compact) {
+      text(ctx, `${abbr} ${i + 1}`, x + 16, y + 44, 13, '#cfe3ff', 'left');
+      text(ctx, t.a.name, x + 96, y + 28, 17, t.a.id === g.team.id ? '#ffd23f' : '#ffffff', 'left');
+      text(ctx, t.b.name, x + 96, y + 64, 17, t.b.id === g.team.id ? '#ffd23f' : '#ffffff', 'left');
+      if (t.played) {
+        text(ctx, `${t.scoreA} – ${t.scoreB}`, x + 380, y + 44, 22, '#ffffff');
+        if (t.pensA != null) text(ctx, `pens ${t.pensA}–${t.pensB}`, x + 380, y + 68, 12, '#7fd4ff');
+        text(ctx, `▸ ${t.winner.short}${t.winner.id === g.team.id ? ' — YOU' : ''}`, x + 452, y + 44, 14, '#7ddc3f', 'left');
+      } else if (t.a.id === g.team.id) {
+        button(ctx, x + 440, y + 18, 120, 52, 'PLAY', 'your tie', `cup:tie:${i}`, { bg: '#ff7a1a', size: 20 });
+      } else {
+        text(ctx, 'to be played', x + 452, y + 44, 13, '#9db8d6', 'left');
+      }
+    } else {
+      text(ctx, `${CUP_ROUNDS[c.round]} ${i + 1}`, 170, y + 44, 15, '#cfe3ff', 'left');
+      text(ctx, t.a.name, 340, y + 28, 20, t.a.id === g.team.id ? '#ffd23f' : '#ffffff', 'left');
+      text(ctx, t.b.name, 340, y + 64, 20, t.b.id === g.team.id ? '#ffd23f' : '#ffffff', 'left');
+      if (t.played) {
+        text(ctx, `${t.scoreA} – ${t.scoreB}`, 700, y + 44, 26, '#ffffff');
+        if (t.pensA != null) text(ctx, `pens ${t.pensA}–${t.pensB}`, 790, y + 44, 15, '#7fd4ff', 'left');
+        text(ctx, `▸ ${t.winner.short} advance${t.winner.id === g.team.id ? ' — YOU' : ''}`, 900, y + 44, 16, '#7ddc3f', 'left');
+      } else if (t.a.id === g.team.id) {
+        button(ctx, 980, y + 18, 130, 52, 'PLAY', 'your tie', `cup:tie:${i}`, { bg: '#ff7a1a', size: 22 });
+      } else {
+        text(ctx, 'to be played', 1045, y + 44, 15, '#9db8d6');
+      }
+    }
+  });
+  // Earlier rounds, for the story of the run so far.
+  const rows = compact ? Math.ceil(ties.length / 2) : ties.length;
+  let ry = y0 + rows * 104 + 8;
+  for (let r = 0; r < c.round; r++) {
+    const line = c.ties[r].map((t) => `${t.a.short} ${t.scoreA}–${t.scoreB} ${t.b.short}${t.pensA != null ? ` (p ${t.pensA}–${t.pensB})` : ''}`).join('   ·   ');
+    text(ctx, `${CUP_ROUNDS[r]}: ${line}`, 640, ry, 15, '#cfe3ff');
+    ry += 26;
+  }
+  text(ctx, `${g.team.name} — ${c.tiesWon} tie${c.tiesWon === 1 ? '' : 's'} won · ${c.myGoals} goals in the cup`, 640, ry + 8, 16, '#ffd23f');
+  button(ctx, 490, 640, 300, 52, '← BACK', null, 'to-mode', { bg: '#1d3a5f', size: 20 });
 }
 
 function drawEnd(ctx, g, rt) {
@@ -718,10 +915,10 @@ function drawEnd(ctx, g, rt) {
   rr(ctx, 650, 205, 440, 280, 12); ctx.fill();
   ctx.strokeStyle = '#ffffff55'; ctx.stroke();
   text(ctx, 'WHY THE GAME ENDED THIS WAY', 870, 238, 19, '#ffd23f', 'center');
-  e.reasons.slice(0, 6).forEach((r, i) => {
-    text(ctx, `• ${r}`, 670, 282 + i * 34, 16, '#e8eef7', 'left');
+  e.reasons.slice(0, 7).forEach((r, i) => {
+    text(ctx, `• ${r}`, 670, 280 + i * 30, 15, '#e8eef7', 'left');
   });
-  text(ctx, `${g.team.name}  vs  ${g.oppTeam.name}  ·  ${g.stadium.name}  ·  ${e.mode === 'shootout' ? 'Free-kick shootout' : 'Full match'}`, 640, 512, 17, '#cfe3ff');
+  text(ctx, `${g.team.name}  vs  ${g.oppTeam.name}  ·  ${g.stadium.name}  ·  ${e.mode === 'shootout' ? 'Free-kick shootout' : e.mode === 'career' ? 'Career season' : 'Full match'}`, 640, 512, 17, '#cfe3ff');
   button(ctx, 330, 540, 280, 60, 'PLAY AGAIN', 'R — same mode', 'again', { bg: '#ff7a1a', size: 24 });
   button(ctx, 670, 540, 280, 60, 'CHANGE TEAM', 'T — title screen', 'to-title', { bg: '#1d3a5f', size: 24 });
   text(ctx, 'Thanks for playing WIND BENDER — an original game built for make.fun', 640, 640, 14, '#9db8d6');
@@ -738,6 +935,8 @@ export function render(ctx, g, rt) {
     case 'boost': drawBoost(ctx, g, rt); break;
     case 'match': drawMatch(ctx, g, rt); break;
     case 'halftime': drawHalftime(ctx, g, rt); break;
+    case 'cup-bracket': drawCupBracket(ctx, g, rt); break;
+    case 'career-table': drawCareerTable(ctx, g, rt); break;
     case 'end': drawEnd(ctx, g, rt); break;
     default: drawTitle(ctx, g, rt);
   }

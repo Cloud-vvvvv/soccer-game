@@ -18,6 +18,7 @@ export function createInput(canvas) {
     ArrowRight: 'right', KeyD: 'right',
     Space: 'shoot',
     KeyX: 'pass', ShiftLeft: 'pass', ShiftRight: 'pass',
+    KeyC: 'through',
     KeyZ: 'tackle',
     KeyT: 'thunder',
   };

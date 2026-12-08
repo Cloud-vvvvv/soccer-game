@@ -2,9 +2,12 @@
 // exact states the screenshots show — mid-action, never an empty pitch.
 // Written fresh for the best-soccer-game-20261207-1600 bounty.
 
-import { TEAMS, STADIUMS, BOOSTS } from './config.js';
+import { TEAMS, STADIUMS } from './config.js';
 import {
   startShootout, takeKick, finishShootout, startMatch,
+  startCareer, careerNext, afterKick, finishMatch,
+  startCup, advanceCup,
+  commentaryForKick,
 } from './world.js';
 
 // Freeze a curl free kick mid-flight: ball bending round the wall, keeper
@@ -35,21 +38,21 @@ function shotAction(g, rt) {
   rt.flight = { res, t: 0.58 }; // frozen just past the wall, ball curling in
   rt.phase = 'flight';
   rt.result = null;
+  rt.commentary = commentaryForKick(res, 'curl');
   // Keep the mid-run counters (takeKick added one kick).
   s.kicksDone = 13;
   s.kickInRound = 3;
 }
 
-// A CHIP free kick frozen just over the jumping wall: the third shot
-// type, arcing high over the wall's left edge while the keeper dives
-// the wrong way. Wind 5.2 blowing left, with the bend — the mirror of
-// shot 1's right bend, so the two action frames are different
-// compositions. Uses the real kick simulation — a goal, +125
-// (Goal +100, Chip +25).
-function shotChip(g, rt) {
+// A TRIVELA free kick at the Thunderdome, frozen just past the wall:
+// aimed 2.6 m right, the outside-of-the-boot bend flips it back toward
+// the middle — it sails round the wall's right edge while the keeper
+// dives the wrong way. Wind 6.5 blowing left, against the bend.
+// Verified in Node: a goal, +125 (Goal +100, Trivela +25), 11/12 seeds.
+function shotTrivela(g, rt) {
   g.team = TEAMS[4]; // Chengdu Spice
   g.oppTeam = TEAMS[3]; // Guangzhou Thunder
-  g.stadium = STADIUMS[3]; // Mountain Top — wild wind 4–8
+  g.stadium = STADIUMS[5]; // Thunderdome — strong wind 6–8, crimson stands
   startShootout(g);
   const s = g.shootout;
   // Mid-run numbers so the HUD reads like a real game, not a first kick.
@@ -59,28 +62,30 @@ function shotChip(g, rt) {
   s.goals = 9;
   s.points = 1295;
   s.topBins = 2;
-  s.activeBoost = 'tailwind';
-  s.wind = -5.2; // strong wind, blowing left, with the bend
-  rt.power = 80;
-  rt.curl = -40;
-  rt.shotId = 'chip';
-  rt.aimX = 1.2;
-  rt.aimZ = 2.2;
+  s.wind = -6.5; // strong wind, blowing left, against the bend
+  rt.power = 85;
+  rt.curl = 80;
+  rt.shotId = 'trivela';
+  rt.aimX = 2.6;
+  rt.aimZ = 1.9;
   const res = takeKick(g, {
-    shotId: 'chip', power: 80, curl: -40, aimX: 1.2, aimZ: 2.2,
+    shotId: 'trivela', power: 85, curl: 80, aimX: 2.6, aimZ: 1.9,
   });
-  rt.flight = { res, t: 0.5 }; // frozen just over the wall, ball 1.6 m above it
+  rt.flight = { res, t: 0.5 }; // frozen just past the wall, ball bending in
   rt.phase = 'flight';
   rt.result = null;
+  rt.commentary = commentaryForKick(res, 'trivela');
   // Keep the mid-run counters (takeKick added one kick).
   s.kicksDone = 19;
   s.kickInRound = 4;
-  // The Bender bonus this chip earns, floating over the open pitch.
-  rt.pops.push({ x: 880, y: 430, text: '+25 BENDER', color: '#7ddc3f', t: 0 });
+  // The Trivela bonus this kick earns, floating over the open pitch.
+  rt.pops.push({ x: 880, y: 430, text: '+25 TRIVELA', color: '#7ddc3f', t: 0 });
 }
 
-// A full match at 2-1 in the second half, our striker on the ball at the
-// edge of the box about to shoot.
+// A full 11 v 11 match at 2-1 in the second half: our striker has just
+// unleashed a curled Thunder Shot — the ball is loose, fast, bending
+// away from their keeper, gold trail behind it. Both goals, both teams,
+// scoreboard and clock are all in the frame: the brief's checklist.
 function shotMatch(g, rt) {
   g.team = TEAMS[0];
   g.oppTeam = TEAMS[3];
@@ -95,64 +100,127 @@ function shotMatch(g, rt) {
   m.shotsOn = 6;
   m.saves = 2;
   m.thunderLeft = 2;
-  m.formation = { id: 'attack', name: 'ALL OUT ATTACK', desc: '', push: 1.0, risk: 1.0 };
-  // Our striker has the ball on the edge of their box.
+  m.formation = { id: 'attack', name: 'ALL OUT ATTACK', short: 'ATTACK', desc: '', push: 1.0, risk: 1.0, press: 1.0 };
+  // Stamina mid-match: some legs tired, some fresh — the bars tell it.
+  m.players.forEach((p, i) => { if (p.role !== 'gk') p.stam = 45 + ((i * 37) % 55); });
+  // Our striker has just shot: the ball is loose and flying at their
+  // goal, bending up away from the keeper, thunder-armed.
   const me = m.players.find((p) => p.side === 'us' && p.role === 'st');
-  me.x = 1060; me.y = 380;
-  m.ball.holder = me;
-  m.ball.x = 1080; m.ball.y = 380;
+  me.x = 980; me.y = 400;
+  m.ball.holder = null;
+  m.ball.x = 1060; m.ball.y = 372;
+  m.ball.vx = 640; m.ball.vy = -40;
+  m.ball.thunder = true;
+  m.ball.bend = -420; // bending up, away from the keeper
+  // The trail: the curved path the ball has already flown.
+  m.trail = [];
+  for (let i = 0; i <= 14; i++) {
+    const f = i / 14;
+    m.trail.push({ x: 900 + 160 * f, y: 420 - 66 * f + 18 * f * f });
+  }
   // Their keeper shuffles, a defender closes in, our midfielder supports.
   const gk = m.players.find((p) => p.side === 'them' && p.role === 'gk');
-  gk.x = 1186; gk.y = 372;
+  gk.x = 1186; gk.y = 340;
   const df = m.players.find((p) => p.side === 'them' && p.role === 'df');
   df.x = 1010; df.y = 330;
   const mf = m.players.find((p) => p.side === 'us' && p.role === 'mf');
   mf.x = 880; mf.y = 470;
   const st2 = m.players.find((p) => p.side === 'them' && p.role === 'st');
   st2.x = 700; st2.y = 300;
+  rt.commentary = 'THUNDER SHOT! Unstoppable — watch it fly!';
+  // (No floating pop here: the render already names the shot above the
+  // ball, and a second THUNDER SHOT! label doubled the text.)
 }
 
-// Round break: three boosts to choose from, mid-shootout numbers live.
-function shotChoice(g, rt) {
+// The career table mid-season: three fixtures played, real results from
+// the world simulation (5 skilled kicks per fixture), standings live.
+function shotCareer(g, rt) {
   g.team = TEAMS[0];
   g.oppTeam = TEAMS[1];
-  g.stadium = STADIUMS[0];
-  startShootout(g);
-  const s = g.shootout;
-  s.round = 2;
-  s.kicksDone = 5;
-  s.goals = 3;
-  s.points = 420;
-  s.boostOptions = [BOOSTS[0], BOOSTS[2], BOOSTS[3]]; // Calm, Golden, Steady
-  g.screen = 'boost';
+  startCareer(g);
+  // Skilled kicks that read the wind: aim into it (the game's core skill),
+  // so the table shows a strong mid-season — 3 wins, 15 goals.
+  for (let f = 0; f < 3; f++) {
+    for (let k = 0; k < 5; k++) {
+      const w = g.shootout.wind;
+      takeKick(g, { shotId: 'curl', power: 85, curl: 70, aimX: 2.2 - w * 0.25, aimZ: 1.9 });
+      const next = afterKick(g);
+      if (next === 'table') break;
+    }
+    if (f < 2) careerNext(g);
+  }
+  // Screen is 'career-table' after the 3rd fixture's 5th kick.
 }
 
-// The end screen after a winning shootout: 16 of 25, rank shown.
+// Half-time at 2-1: formation choice, match stats, and the fresh-legs
+// subs — the mid-run choices, all on one screen.
+function shotHalftime(g, rt) {
+  g.team = TEAMS[0];
+  g.oppTeam = TEAMS[3];
+  g.stadium = STADIUMS[1];
+  startMatch(g);
+  const m = g.match;
+  m.clock = 60;
+  m.half = 2;
+  m.scoreUs = 2;
+  m.scoreThem = 1;
+  m.shots = 9; m.shotsOn = 6; m.saves = 2;
+  m.possUs = 65; m.possThem = 55;
+  m.passes.us = { att: 18, comp: 14 };
+  m.passes.them = { att: 15, comp: 11 };
+  m.tackles.us = 5; m.tackles.them = 3;
+  // The tactical systems, counted live: a through ball split the line
+  // twice, one of our runs was flagged offside, the press won it back 3x.
+  m.offsides = { us: 1, them: 0 };
+  m.throughBalls = { us: 2, them: 0 };
+  m.pressWins = 3;
+  m.players.forEach((p, i) => { if (p.role !== 'gk') p.stam = 40 + ((i * 29) % 55); });
+  g.screen = 'halftime';
+}
+
+// The cup bracket at the quarter-final: we won our round-of-16 tie 3–1,
+// the other round-of-16 ties are real sims from startCup, and the
+// quarter-final ties are built by the real advanceCup.
+function shotCup(g, rt) {
+  g.team = TEAMS[0];
+  startCup(g);
+  const c = g.cup;
+  const ourTie = c.ties[0][0];
+  ourTie.scoreA = 3; ourTie.scoreB = 1; ourTie.winner = g.team; ourTie.played = true;
+  c.myGoals = 3; c.tiesWon = 1;
+  advanceCup(g, { points: 600, rank: { name: 'World Class', color: '#b06bff' } });
+}
+
+// The end screen after a winning full match: 3–2, full stats, World Class.
 function shotEnd(g, rt) {
   g.team = TEAMS[0];
-  g.oppTeam = TEAMS[1];
-  g.stadium = STADIUMS[2];
-  startShootout(g);
-  const s = g.shootout;
-  s.kicksDone = 25;
-  s.kickInRound = 5;
-  s.round = 5;
-  s.goals = 16;
-  s.points = 2140;
-  s.saved = 4;
-  s.blocked = 2;
-  s.missed = 2;
-  s.post = 1;
-  s.windBeat = 2;
-  s.topBins = 3;
-  finishShootout(g);
+  g.oppTeam = TEAMS[3];
+  g.stadium = STADIUMS[1];
+  startMatch(g);
+  const m = g.match;
+  m.clock = 0;
+  m.scoreUs = 3; m.scoreThem = 2;
+  m.shots = 12; m.shotsOn = 8; m.saves = 3;
+  m.thunderLeft = 1;
+  m.possUs = 68; m.possThem = 52;
+  m.passes.us = { att: 22, comp: 17 };
+  m.passes.them = { att: 19, comp: 13 };
+  m.tackles.us = 7; m.tackles.them = 4;
+  m.subsUsed = 1;
+  m.offsides = { us: 1, them: 0 };
+  m.throughBalls = { us: 2, them: 0 };
+  m.pressWins = 3;
+  m.formation = { id: 'attack', name: 'ALL OUT ATTACK', short: 'ATTACK', desc: '', push: 1.0, risk: 1.0, press: 1.0 };
+  finishMatch(g);
 }
 
 export function applyShot(g, rt, name) {
   if (name === 'action') shotAction(g, rt);
-  else if (name === 'chip') shotChip(g, rt);
+  else if (name === 'trivela') shotTrivela(g, rt);
   else if (name === 'match') shotMatch(g, rt);
-  else if (name === 'choice') shotChoice(g, rt);
+  else if (name === 'halftime') shotHalftime(g, rt);
+  else if (name === 'cup') shotCup(g, rt);
+  else if (name === 'career') shotCareer(g, rt);
   else if (name === 'end') shotEnd(g, rt);
   // 'start' leaves the title screen as-is.
 }

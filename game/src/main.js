@@ -6,7 +6,9 @@ import {
 } from './config.js';
 import {
   createGame, selectTeam, startShootout, takeKick, afterKick, pickBoost,
-  startMatch, stepMatch, chooseFormation, toTitle,
+  startMatch, stepMatch, chooseFormation, makeSub, toTitle,
+  startCareer, careerNext, startCup, playCupTie,
+  commentaryForKick, commentaryForRound, commentaryForMatchEvent,
 } from './world.js';
 import { createInput } from './input.js';
 import { render, buttons, W, H } from './render.js';
@@ -23,6 +25,7 @@ const rt = {
   phase: 'aim', // aim | flight | result
   flight: null, result: null, resultAt: 0,
   pops: [], frozen: false, thunderArmed: false, time: 0,
+  commentary: '',
 };
 
 function addPop(x, y, text, color) {
@@ -37,6 +40,7 @@ function doShoot() {
   });
   rt.flight = { res, t: 0 };
   rt.phase = 'flight';
+  rt.commentary = commentaryForKick(res, rt.shotId);
   sfx.kick();
 }
 
@@ -46,9 +50,16 @@ function handleAction(action, click) {
   if (action === 'to-title') { toTitle(g); rt.phase = 'aim'; rt.flight = null; rt.result = null; sfx.click(); return; }
   if (action === 'mode:shootout') { startShootout(g); rt.phase = 'aim'; rt.flight = null; rt.result = null; rt.power = 78; rt.curl = 55; rt.shotId = 'curl'; sfx.whistle(); return; }
   if (action === 'mode:match') { startMatch(g); rt.thunderArmed = false; sfx.whistle(true); return; }
+  if (action === 'mode:career') { startCareer(g); rt.phase = 'aim'; rt.flight = null; rt.result = null; rt.power = 78; rt.curl = 55; rt.shotId = 'curl'; rt.commentary = `Season starts at ${g.stadium.name} — ${g.team.name} vs ${g.oppTeam.name}.`; sfx.whistle(); return; }
+  if (action === 'mode:cup') { startCup(g); sfx.whistle(); return; }
+  if (action.startsWith('cup:tie:')) { playCupTie(g, Number(action.slice(8))); rt.thunderArmed = false; sfx.whistle(true); return; }
+  if (action.startsWith('sub:')) { if (makeSub(g, 'us', action.slice(4))) { rt.commentary = commentaryForMatchEvent('sub'); sfx.click(); } return; }
+  if (action === 'career:next') { careerNext(g); rt.phase = 'aim'; rt.flight = null; rt.result = null; sfx.click(); return; }
   if (action === 'again') {
     if (g.mode === 'shootout') { startShootout(g); rt.phase = 'aim'; rt.flight = null; rt.result = null; }
     else if (g.mode === 'match') { startMatch(g); rt.thunderArmed = false; }
+    else if (g.mode === 'career') { startCareer(g); rt.phase = 'aim'; rt.flight = null; rt.result = null; rt.commentary = ''; }
+    else if (g.mode === 'cup') { startCup(g); }
     sfx.whistle();
     return;
   }
@@ -71,11 +82,11 @@ function handleAction(action, click) {
   if (action.startsWith('shot:')) { rt.shotId = action.slice(5); sfx.click(); return; }
   if (action === 'shoot') { doShoot(); return; }
   if (action === 'power-bar' && click) {
-    rt.power = Math.max(30, Math.min(100, ((click.x - 500) / 180) * 100));
+    rt.power = Math.max(30, Math.min(100, ((click.x - 690) / 150) * 100));
     return;
   }
   if (action === 'curl-bar' && click) {
-    rt.curl = Math.max(-100, Math.min(100, (((click.x - 740) / 180) - 0.5) * 200));
+    rt.curl = Math.max(-100, Math.min(100, (((click.x - 860) / 150) - 0.5) * 200));
     return;
   }
   if (action.startsWith('boost:')) {
@@ -153,16 +164,21 @@ function update(dt) {
     const thunderNow = shootNow && rt.thunderArmed;
     stepMatch(g, {
       up: input.up, down: input.down, left: input.left, right: input.right,
-      shoot: shootNow, pass: keys.includes('KeyX'),
+      shoot: shootNow, pass: keys.includes('KeyX'), through: keys.includes('KeyC'),
       tackle: keys.includes('KeyZ'), thunder: thunderNow,
     }, dt);
     if (thunderNow && g.match && g.match.thunderLeft < thunderBefore) rt.thunderArmed = false;
     if (g.screen === 'match' && g.match && g.match.events.length) {
       for (const ev of g.match.events) {
+        const line = commentaryForMatchEvent(ev);
+        if (line) rt.commentary = line;
         if (ev === 'goal-us') { sfx.goal(); addPop(640, 260, 'GOAL! +200', '#7ddc3f'); }
         if (ev === 'goal-them') { sfx.denied(); addPop(640, 260, 'CONCEDED', '#ff5a3c'); }
         if (ev === 'save') { sfx.save(); addPop(640, 300, 'SAVE! +25', '#7fd4ff'); }
         if (ev === 'thunder') { sfx.kick(); addPop(640, 300, 'THUNDER SHOT!', '#ffd23f'); }
+        if (ev === 'through') { sfx.kick(); addPop(640, 300, 'THROUGH BALL!', '#ffd23f'); }
+        if (ev === 'offside') { sfx.denied(); addPop(640, 300, 'OFFSIDE!', '#ff5a3c'); }
+        if (ev === 'press') { sfx.click(); addPop(640, 300, 'PRESS WINS IT!', '#7fd4ff'); }
       }
       g.match.events.length = 0;
     }
@@ -175,7 +191,11 @@ function advanceShootout() {
   rt.flight = null;
   rt.result = null;
   if (next === 'next') rt.phase = 'aim';
-  else if (next === 'boost') rt.phase = 'aim';
+  else if (next === 'boost') {
+    rt.phase = 'aim';
+    rt.commentary = commentaryForRound(g.shootout.round, g.shootout.goals, g.shootout.points);
+  }
+  else if (next === 'table') rt.phase = 'aim'; // career-table screen
   else if (next === 'end') { rt.phase = 'aim'; sfx.whistle(true); }
 }
 
@@ -188,7 +208,7 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 
-// Screenshot presets (?shot=action|match|choice|end|start).
+// Screenshot presets (?shot=action|trivela|career|end|match|start).
 const params = new URLSearchParams(location.search);
 const shot = params.get('shot');
 if (shot) {
@@ -196,6 +216,6 @@ if (shot) {
   if (shot !== 'start') rt.frozen = true;
 }
 
-window.__windBender = { g, rt, doShoot, advanceShootout };
+window.__windBender = { g, rt, doShoot, advanceShootout, careerNext };
 window.__ready = true;
 requestAnimationFrame(loop);
