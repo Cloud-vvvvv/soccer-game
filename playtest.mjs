@@ -3,9 +3,9 @@
 // Node 24 built-in WebSocket client. No npm install needed.
 // Usage: node playtest.mjs [shots|play] [only-shot]
 //   shots — capture the 4 screenshots from ?shot= presets
-//   shots chip — capture only the chip frame into 2-match.jpg
+//   shots trivela — capture only the trivela frame into 2-match.jpg
 //   play  — live click-through: title -> select -> mode -> shootout kick,
-//           then a short match, collecting console errors.
+//           then a short match, then a career fixture, collecting console errors.
 
 import { execFile, spawn } from 'node:child_process';
 import { writeFileSync, mkdirSync } from 'node:fs';
@@ -110,9 +110,9 @@ async function main() {
     if (mode === 'shots') {
       mkdirSync(`${GAME_DIR}screenshots`, { recursive: true });
       const allShots = [
-        ['action', '1-action.jpg'],
-        ['chip', '2-match.jpg'],
-        ['choice', '3-choice.jpg'],
+        ['match', '1-action.jpg'],
+        ['trivela', '2-match.jpg'],
+        ['halftime', '3-choice.jpg'],
         ['end', '4-end.jpg'],
       ];
       const only = process.argv[3];
@@ -137,7 +137,7 @@ async function main() {
       await page.click(200, 538); // stadium 1
       await page.click(640, 676); // CONTINUE
       await sleep(200);
-      await page.click(340, 487); // PLAY SHOOTOUT
+      await page.click(335, 350); // PLAY SHOOTOUT (mode card top-left)
       await sleep(300);
       console.log('screen after mode pick:', await page.evaljs('window.__windBender.g.screen'));
       // Aim at the top corner and shoot.
@@ -158,7 +158,7 @@ async function main() {
       await sleep(150);
       await page.click(640, 676);
       await sleep(150);
-      await page.click(940, 487); // PLAY MATCH
+      await page.click(945, 350); // PLAY MATCH (mode card top-right)
       await sleep(300);
       console.log('match screen:', await page.evaljs('window.__windBender.g.screen'));
       // Play ~8 seconds: run right, shoot when possible.
@@ -170,6 +170,49 @@ async function main() {
       }
       const m1 = await page.evaljs(`JSON.stringify({screen: window.__windBender.g.screen, clock: Math.round(window.__windBender.g.match.clock), score: window.__windBender.g.match.scoreUs + '-' + window.__windBender.g.match.scoreThem, shots: window.__windBender.g.match.shots})`);
       console.log('after ~8s of match play:', m1);
+      // Career: reload and play the first fixture end to end.
+      await page.navigate(BASE);
+      await sleep(300);
+      await page.click(640, 502);
+      await sleep(150);
+      await page.click(640, 676);
+      await sleep(150);
+      await page.click(335, 610); // PLAY CAREER (mode card bottom-left)
+      await sleep(300);
+      console.log('career screen:', await page.evaljs('window.__windBender.g.screen'), 'mode:', await page.evaljs('window.__windBender.g.mode'));
+      for (let k = 0; k < 5; k++) {
+        await page.mouseMove(640 + 2.2 * 78, 300 - 1.9 * 78);
+        await sleep(150);
+        await page.key('Space', ' ');
+        await sleep(2600); // flight + result auto-advance
+      }
+      const c1 = await page.evaljs(`JSON.stringify({screen: window.__windBender.g.screen, fixtures: window.__windBender.g.career.fixtures.length, myGoals: window.__windBender.g.career.myGoals, tableTop: window.__windBender.g.career.table.slice().sort((a,b)=>b.pts-a.pts)[0].team.short})`);
+      console.log('after 5 career kicks (expect career-table):', c1);
+      await page.click(640, 640); // NEXT FIXTURE
+      await sleep(300);
+      const c2 = await page.evaljs(`JSON.stringify({screen: window.__windBender.g.screen, fixture: window.__windBender.g.career.fixture, stadium: window.__windBender.g.stadium.id})`);
+      console.log('after NEXT FIXTURE (expect shootout, fixture 2):', c2);
+      // Cup: reload, open the bracket, play our quarter-final tie.
+      await page.navigate(BASE);
+      await sleep(300);
+      await page.click(640, 502);
+      await sleep(150);
+      await page.click(640, 676);
+      await sleep(150);
+      await page.click(945, 610); // PLAY CUP (mode card bottom-right)
+      await sleep(300);
+      console.log('cup screen:', await page.evaljs('window.__windBender.g.screen'), 'round:', await page.evaljs('window.__windBender.g.cup.round'));
+      await page.click(540, 176); // PLAY our round-of-16 tie (compact bracket, first card)
+      await sleep(300);
+      console.log('cup tie screen:', await page.evaljs('window.__windBender.g.screen'), 'cupTie:', await page.evaljs('window.__windBender.g.match && window.__windBender.g.match.cupTie'));
+      for (let i = 0; i < 16; i++) {
+        await page.key('ArrowRight', 'ArrowRight');
+        await sleep(200);
+        await page.key('Space', ' ');
+        await sleep(300);
+      }
+      const cu = await page.evaljs(`JSON.stringify({screen: window.__windBender.g.screen, clock: Math.round(window.__windBender.g.match.clock), score: window.__windBender.g.match.scoreUs + '-' + window.__windBender.g.match.scoreThem})`);
+      console.log('after ~8s of cup tie play:', cu);
     }
   } finally {
     console.log('console errors:', JSON.stringify(page.consoleErrors));
